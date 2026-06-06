@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบอ่านรหัสผู้ขาดสอบ</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Sarabun', 'Noto Sans Thai', sans-serif;
+      background: #fdf8f3;
+      color: #1a1a1a;
+      min-height: 100vh;
+    }
+    #app {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+    h1 { font-size: 22px; font-weight: 700; color: #7c3d12; margin-bottom: 4px; }
+    .sub { color: #92400e; font-size: 14px; margin-bottom: 20px; }
+
+    .card {
+      background: #fff;
+      border: 1px solid #e7d9cc;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .card-title { font-weight: 700; color: #7c3d12; font-size: 15px; margin-bottom: 12px; }
+
+    /* Upload area */
+    #upload-label {
+      display: block;
+      border: 2px dashed #d4a97a;
+      border-radius: 12px;
+      padding: 24px 20px;
+      text-align: center;
+      cursor: pointer;
+      color: #92400e;
+      background: #fffaf5;
+    }
+    #upload-label .icon { font-size: 32px; margin-bottom: 6px; }
+    #upload-label .title { font-weight: 700; font-size: 15px; }
+    #upload-label .hint { font-size: 12px; margin-top: 4px; color: #a16207; }
+    #file-info {
+      font-size: 13px; color: #92400e;
+      margin-top: 10px; background: #fef3e8;
+      padding: 7px 12px; border-radius: 8px;
+      display: none;
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 18px;
+    }
+    button:disabled { background: #d4b8a6 !important; color: #fff !important; cursor: not-allowed; }
+    .btn-brown { background: #92400e; color: #fff; font-weight: 700; }
+    .btn-light  { background: #f5ece3; color: #7c3d12; }
+    .btn-green  { background: #16a34a; color: #fff; }
+    .btn-orange { background: #d97706; color: #fff; font-size: 12px; padding: 5px 10px; }
+    .btn-red    { background: #fde8d8; color: #7c3d12; font-size: 12px; padding: 5px 10px; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid #f0d9c5; }
+
+    /* Table */
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 480px; }
+    th {
+      background: #fef3e8; padding: 8px 10px;
+      font-weight: 700; color: #92400e;
+      border-bottom: 2px solid #f0d9c5;
+      white-space: nowrap; font-size: 12px;
+    }
+    th.left, td.left { text-align: left; }
+    th.center, td.center { text-align: center; }
+    td { padding: 8px 10px; border-bottom: 1px solid #f5ece3; vertical-align: middle; }
+    tr.even { background: #fff; }
+    tr.odd  { background: #fffaf5; }
+    td.fname { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .action-cell { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Status badges */
+    .s-pending  { color: #9ca3af; font-weight: 700; font-size: 12px; }
+    .s-analyzing{ color: #d97706; font-weight: 700; font-size: 12px; }
+    .s-done     { color: #16a34a; font-weight: 700; font-size: 12px; }
+    .s-error    { color: #dc2626; font-weight: 700; font-size: 12px; }
+    .s-cleared  { color: #9ca3af; font-weight: 700; font-size: 12px; }
+
+    /* Result grid */
+    #result-summary { font-size: 13px; color: #92400e; margin-bottom: 14px; }
+    #result-summary .cleared-note { margin-left: 10px; color: #9ca3af; }
+    #result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .id-chip {
+      background: #fef3e8; border: 1px solid #f0d9c5;
+      border-radius: 8px; padding: 8px 10px;
+      font-size: 13px; text-align: center;
+      font-weight: 600; color: #7c3d12;
+    }
+    .marker {
+      grid-column: 1/-1; text-align: center;
+      font-size: 12px; color: #9ca3af;
+      padding: 6px 0;
+      border-top: 1px dashed #e5d4c3;
+      border-bottom: 1px dashed #e5d4c3;
+      margin: 4px 0;
+    }
+    .empty-msg { color: #9ca3af; font-size: 14px; text-align: center; padding: 24px 0; }
+
+    #section1, #section2 { display: none; }
+
+    @media (max-width: 520px) {
+      .btn-label { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div style="margin-bottom:20px">
+    <h1>📋 ระบบอ่านรหัสผู้ขาดสอบ</h1>
+    <p class="sub">วิเคราะห์ภาพใบเซ็นชื่อสอบ · รองรับหลายไฟล์ · Export CSV</p>
+  </div>
+
+  <!-- Upload Card -->
+  <div class="card">
+    <label id="upload-label" id="upload-label">
+      <div class="icon">📁</div>
+      <div class="title">คลิกหรือลากไฟล์ภาพมาวางที่นี่</div>
+      <div class="hint">รองรับ JPG, JPEG, PNG · หลายไฟล์พร้อมกัน</div>
+      <input id="file-input" type="file" accept=".jpg,.jpeg,.png" multiple style="display:none" />
+    </label>
+    <div id="file-info"></div>
+  </div>
+
+  <!-- Section 1 -->
+  <div class="card" id="section1">
+    <div class="card-title">ส่วนที่ 1 : สถานะการประมวลผล</div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="left">ชื่อไฟล์</th>
+            <th class="center">ขาดสอบ</th>
+            <th class="center">ลำดับเริ่ม</th>
+            <th class="center">ลำดับสุดท้าย</th>
+            <th class="center">สถานะ</th>
+            <th class="left">การดำเนินการ</th>
+          </tr>
+        </thead>
+        <tbody id="file-tbody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <button class="btn-brown" id="btn-analyze" disabled>🔍 <span>วิเคราะห์ภาพ</span></button>
+      <button class="btn-light"  id="btn-reset">↩ <span>เริ่มใหม่</span></button>
+    </div>
+  </div>
+
+  <!-- Section 2 -->
+  <div class="card" id="section2">
+    <div class="card-title">ส่วนที่ 2 : ผลการวิเคราะห์</div>
+    <div id="result-summary"></div>
+    <div id="result-grid"></div>
+    <div class="btn-row" style="padding-top:16px; border-top:1px solid #f0d9c5; margin-top:16px">
+      <button class="btn-green" id="btn-csv">⬇️ <span>ดาวน์โหลด CSV</span></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const OCR_PROMPT = `ตรวจสอบภาพใบเซ็นชื่อสอบ
+ค้นหาเฉพาะแถวที่มีเครื่องหมาย ✓ ในช่องขาดสอบ หรือมีข้อความว่า 'ขาดสอบ', 'ขส' โดยมีขีดยาวคร่อมก่อนและท้ายข้อความไว้
+ดึงข้อมูล: ลำดับ และ เลขประจำตัวสอบ
+ตอบกลับเป็น JSON เท่านั้น รูปแบบ:
+{"fileName":"filename.jpg","absentStudents":[{"order":1,"examId":"65000001"}]}
+ห้ามอธิบายเพิ่มเติม ห้ามตอบเป็นข้อความอื่นนอกจาก JSON`;
+
+// ─── State ───────────────────────────────────────────────
+let fileItems = [];   // { file, fileName, status, absentStudents, cleared }
+let deletionLog = []; // { fileName, clearedIds, insertAfterIndex }
+let analyzing = false;
+
+// ─── DOM refs ────────────────────────────────────────────
+const fileInput   = document.getElementById('file-input');
+const uploadLabel = document.getElementById('upload-label');
+const fileInfo    = document.getElementById('file-info');
+const section1    = document.getElementById('section1');
+const section2    = document.getElementById('section2');
+const fileTbody   = document.getElementById('file-tbody');
+const resultGrid  = document.getElementById('result-grid');
+const resultSummary = document.getElementById('result-summary');
+const btnAnalyze  = document.getElementById('btn-analyze');
+const btnReset    = document.getElementById('btn-reset');
+const btnCsv      = document.getElementById('btn-csv');
+
+// ─── Helpers ─────────────────────────────────────────────
+const toBase64 = (file) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result.split(',')[1]);
+  r.onerror = rej;
+  r.readAsDataURL(file);
+});
+
+const getMergedIds = () => {
+  const active = fileItems.filter(f => !f.cleared && f.status === 'done');
+  const all = active.flatMap(f => f.absentStudents.map(s => s.examId));
+  return [...new Set(all)].sort((a, b) => Number(a) - Number(b));
+};
+
+// ─── Upload ──────────────────────────────────────────────
+fileInput.addEventListener('change', (e) => {
+  const selected = Array.from(e.target.files);
+  if (!selected.length) return;
+  fileItems = selected.map(f => ({ file: f, fileName: f.name, status: 'pending', absentStudents: [], cleared: false }));
+  deletionLog = [];
+  render();
+});
+
+uploadLabel.addEventListener('dragover', e => e.preventDefault());
+uploadLabel.addEventListener('drop', e => {
+  e.preventDefault();
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+  if (!files.length) return;
+  fileItems = files.map(f => ({ file: f, fileName: f.name, status: 'pending', absentStudents: [], cleared: false }));
+  deletionLog = [];
+  render();
+});
+
+// ─── Analyze single item ─────────────────────────────────
+const analyzeItem = async (item) => {
+  try {
+    const base64 = await toBase64(item.file);
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: item.file.type, data: base64 } },
+            { type: 'text', text: OCR_PROMPT }
+          ]
+        }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.find(b => b.type === 'text')?.text || '{"absentStudents":[]}';
+    const clean = text.replace(/```json\n?|\n?```/g, '').trim();
+    const parsed = JSON.parse(clean);
+    return { ...item, status: 'done', absentStudents: parsed.absentStudents || [] };
+  } catch {
+    return { ...item, status: 'error', absentStudents: [] };
+  }
+};
+
+// ─── Analyze all pending ──────────────────────────────────
+btnAnalyze.addEventListener('click', async () => {
+  const targets = fileItems.filter(f => f.status === 'pending');
+  if (!targets.length || analyzing) return;
+  analyzing = true;
+  deletionLog = [];
+  fileItems = fileItems.map(f => f.status === 'pending' ? { ...f, status: 'analyzing', absentStudents: [] } : f);
+  render();
+  const results = await Promise.all(
+    fileItems.map(item => item.status === 'analyzing' ? analyzeItem(item) : Promise.resolve(item))
+  );
+  fileItems = results;
+  analyzing = false;
+  render();
+});
+
+// ─── Reanalyze one ───────────────────────────────────────
+const reanalyzeOne = async (idx) => {
+  if (analyzing) return;
+  analyzing = true;
+  deletionLog = deletionLog.filter(l => l.fileName !== fileItems[idx].fileName);
+  fileItems[idx] = { ...fileItems[idx], status: 'analyzing', absentStudents: [], cleared: false };
+  render();
+  const result = await analyzeItem(fileItems[idx]);
+  fileItems[idx] = result;
+  analyzing = false;
+  render();
+};
+
+// ─── Clear file ──────────────────────────────────────────
+const clearFile = (idx) => {
+  const item = fileItems[idx];
+  if (item.cleared || item.status !== 'done') return;
+  const beforeClear = getMergedIds();
+  const clearedIds = item.absentStudents.map(s => s.examId);
+  const firstIdx = beforeClear.findIndex(id => clearedIds.includes(id));
+  deletionLog.push({
+    fileName: item.fileName,
+    clearedIds,
+    insertAfterIndex: firstIdx === -1 ? beforeClear.length : firstIdx
+  });
+  fileItems[idx] = { ...item, cleared: true, status: 'cleared' };
+  render();
+};
+
+// ─── Reset ───────────────────────────────────────────────
+btnReset.addEventListener('click', () => {
+  fileItems = []; deletionLog = [];
+  fileInput.value = '';
+  render();
+});
+
+// ─── CSV ─────────────────────────────────────────────────
+btnCsv.addEventListener('click', () => {
+  const ids = getMergedIds();
+  const csv = 'เลขประจำตัวสอบ\n' + ids.join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'absent_students.csv';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+});
+
+// ─── Build result rows ────────────────────────────────────
+const buildResultRows = () => {
+  const mergedIds = getMergedIds();
+  const rows = mergedIds.map(id => ({ type: 'id', value: id }));
+  const sorted = [...deletionLog].sort((a, b) => b.insertAfterIndex - a.insertAfterIndex);
+  for (const log of sorted) {
+    rows.splice(log.insertAfterIndex, 0, { type: 'marker', value: log.fileName });
+  }
+  return rows;
+};
+
+// ─── Status helpers ───────────────────────────────────────
+const statusLabel = { pending: 'รอประมวลผล', analyzing: 'กำลังวิเคราะห์', done: 'สำเร็จ', error: 'ล้มเหลว', cleared: 'ถูกยกเลิก' };
+const statusIcon  = { pending: '⏸', analyzing: '⏳', done: '✅', error: '❌', cleared: '🗑' };
+const statusClass = { pending: 's-pending', analyzing: 's-analyzing', done: 's-done', error: 's-error', cleared: 's-cleared' };
+
+// ─── Render ───────────────────────────────────────────────
+function render() {
+  // file info banner
+  if (fileItems.length > 0) {
+    fileInfo.style.display = 'block';
+    fileInfo.innerHTML = `เลือก <strong>${fileItems.length}</strong> ไฟล์: ${fileItems.map(f => f.fileName).join(', ')}`;
+  } else {
+    fileInfo.style.display = 'none';
+  }
+
+  // section 1
+  section1.style.display = fileItems.length > 0 ? 'block' : 'none';
+
+  // table rows
+  fileTbody.innerHTML = '';
+  fileItems.forEach((item, idx) => {
+    const orders = item.absentStudents.map(s => s.order);
+    const minO = orders.length ? Math.min(...orders) : '–';
+    const maxO = orders.length ? Math.max(...orders) : '–';
+    const countCell = ['done','cleared'].includes(item.status) ? item.absentStudents.length : '–';
+    const minCell = item.status === 'done' ? minO : '–';
+    const maxCell = item.status === 'done' ? maxO : '–';
+
+    // action buttons
+    let actionHtml = '<div class="action-cell">';
+    if (item.status === 'done' || item.status === 'error') {
+      actionHtml += `<button class="btn-orange${analyzing ? '' : ''}" onclick="reanalyzeOne(${idx})" ${analyzing ? 'disabled' : ''} title="ประมวลผลใหม่">🔄 <span class="btn-label">ประมวลผลใหม่</span></button>`;
+    }
+    if (item.status === 'done') {
+      actionHtml += `<button class="btn-red" onclick="clearFile(${idx})" title="ล้างข้อมูลไฟล์นี้">🗑 <span class="btn-label">ล้างข้อมูล</span></button>`;
+    }
+    actionHtml += '</div>';
+
+    const tr = document.createElement('tr');
+    tr.className = idx % 2 === 0 ? 'even' : 'odd';
+    tr.innerHTML = `
+      <td class="left fname" title="${item.fileName}">${item.fileName}</td>
+      <td class="center" style="font-weight:600">${countCell}</td>
+      <td class="center">${minCell}</td>
+      <td class="center">${maxCell}</td>
+      <td class="center"><span class="${statusClass[item.status]}">${statusIcon[item.status]} ${statusLabel[item.status]}</span></td>
+      <td class="left">${actionHtml}</td>
+    `;
+    fileTbody.appendChild(tr);
+  });
+
+  // analyze button state
+  const hasPending = fileItems.some(f => f.status === 'pending');
+  const anyAnalyzing = fileItems.some(f => f.status === 'analyzing');
+  btnAnalyze.disabled = !hasPending || anyAnalyzing;
+  btnAnalyze.querySelector('span').textContent = anyAnalyzing ? 'กำลังวิเคราะห์...' : 'วิเคราะห์ภาพ';
+
+  // section 2
+  const allDone = fileItems.length > 0 && fileItems.every(f => ['done','error','cleared'].includes(f.status));
+  section2.style.display = allDone ? 'block' : 'none';
+
+  if (allDone) {
+    const mergedIds = getMergedIds();
+    const clearedNote = deletionLog.length > 0
+      ? `<span class="cleared-note">· ยกเลิกแล้ว: ${deletionLog.map(l => l.fileName).join(', ')}</span>`
+      : '';
+    resultSummary.innerHTML = `พบผู้ขาดสอบ <strong>${mergedIds.length}</strong> คน (รวมทุกไฟล์ ตัดซ้ำแล้ว)${clearedNote}`;
+
+    const rows = buildResultRows();
+    if (rows.length === 0) {
+      resultGrid.innerHTML = '<div class="empty-msg">ไม่พบผู้ขาดสอบ</div>';
+    } else {
+      resultGrid.innerHTML = rows.map((row, i) =>
+        row.type === 'marker'
+          ? `<div class="marker">── ยกเลิกข้อมูลจากไฟล์ ${row.value} ──</div>`
+          : `<div class="id-chip">${row.value}</div>`
+      ).join('');
+    }
+  }
+}
+
+render();
+</script>
+</body>
+</html>
